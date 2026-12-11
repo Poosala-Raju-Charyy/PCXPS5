@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(pcxps5_core
     src/command_line.cpp
+    src/elf64_loader.cpp
     src/orbis_syscall_dispatcher.cpp
     src/host_system_services.cpp
 )
@@ -60,4 +61,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(pcxps5_vulkan_tests PRIVATE pcxps5_core)
     add_test(NAME vulkan_backend_tests COMMAND pcxps5_vulkan_tests)
+
+    add_executable(pcxps5_elf_tests
+        tests/elf64_loader_tests.cpp
+    )
+    target_link_libraries(pcxps5_elf_tests PRIVATE pcxps5_core)
+    add_test(NAME elf64_loader_tests COMMAND pcxps5_elf_tests)
 endif()

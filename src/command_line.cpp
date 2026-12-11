@@ -24,6 +24,13 @@ ParseResult parse_arguments(int argc, const char* const argv[]) {
         return {Arguments{Command::Version, {}}, {}};
     }
 
+    if (command == "--inspect") {
+        if (argc != 3 || argv[2] == nullptr || argv[2][0] == '\0') {
+            return {std::nullopt, "--inspect requires exactly one ELF64 path"};
+        }
+        return {Arguments{Command::Inspect, argv[2]}, {}};
+    }
+
     if (command == "--launch") {
         if (argc != 3 || argv[2] == nullptr || argv[2][0] == '\0') {
             return {std::nullopt, "--launch requires exactly one title path"};
@@ -38,6 +45,7 @@ const char* usage_text() noexcept {
     return "Usage:\n"
            "  pcxps5 --help\n"
            "  pcxps5 --version\n"
+           "  pcxps5 --inspect <elf64-path>\n"
            "  pcxps5 --launch <title-path>\n";
 }
 

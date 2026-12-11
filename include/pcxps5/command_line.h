@@ -9,6 +9,7 @@ namespace pcxps5 {
 enum class Command {
     Help,
     Version,
+    Inspect,
     Launch
 };
 

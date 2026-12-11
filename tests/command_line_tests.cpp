@@ -33,6 +33,16 @@ int main() {
     }
 
     {
+        const char* argv[] = {"pcxps5", "--inspect", "homebrew.elf"};
+        const auto result = pcxps5::parse_arguments(3, argv);
+        require(result.arguments.has_value(), "inspect parses");
+        require(result.arguments->command == pcxps5::Command::Inspect,
+                "inspect command is selected");
+        require(result.arguments->title_path == "homebrew.elf",
+                "inspect path is preserved");
+    }
+
+    {
         const char* argv[] = {"pcxps5", "--launch", "game.pkg"};
         const auto result = pcxps5::parse_arguments(3, argv);
         require(result.arguments.has_value(), "launch parses");
