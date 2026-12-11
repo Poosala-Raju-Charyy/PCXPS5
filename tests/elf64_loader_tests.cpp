@@ -76,6 +76,75 @@ std::vector<std::byte> make_elf64() {
     return bytes;
 }
 
+std::vector<std::byte> make_pie_with_relative_relocation() {
+    constexpr std::size_t header_size = 64;
+    constexpr std::size_t program_header_size = 56;
+    constexpr std::size_t dynamic_offset =
+        header_size + 2 * program_header_size;
+    constexpr std::size_t rela_offset = dynamic_offset + 4 * 16;
+    constexpr std::size_t target_offset = rela_offset + 24;
+    std::vector<std::byte> bytes(target_offset + 8);
+
+    bytes[0] = std::byte{0x7f};
+    bytes[1] = std::byte{'E'};
+    bytes[2] = std::byte{'L'};
+    bytes[3] = std::byte{'F'};
+    bytes[4] = std::byte{2};
+    bytes[5] = std::byte{1};
+    bytes[6] = std::byte{1};
+
+    write_u16(bytes, 16, 3);
+    write_u16(bytes, 18, 62);
+    write_u32(bytes, 20, 1);
+    write_u64(bytes, 24, 0x400000);
+    write_u64(bytes, 32, header_size);
+    write_u16(bytes, 52, header_size);
+    write_u16(bytes, 54, program_header_size);
+    write_u16(bytes, 56, 2);
+
+    write_u32(bytes, 64, 1);
+    write_u32(bytes, 64 + 4, 7);
+    write_u64(bytes, 64 + 8, 0);
+    write_u64(bytes, 64 + 16, 0x400000);
+    write_u64(bytes, 64 + 32, bytes.size());
+    write_u64(bytes, 64 + 40, bytes.size());
+    write_u64(bytes, 64 + 48, 1);
+
+    constexpr std::size_t dynamic_header = header_size + program_header_size;
+    write_u32(bytes, dynamic_header, 2);
+    write_u32(bytes, dynamic_header + 4, 6);
+    write_u64(bytes, dynamic_header + 8, dynamic_offset);
+    write_u64(bytes, dynamic_header + 16, 0x400000 + dynamic_offset);
+    write_u64(bytes, dynamic_header + 32, 4 * 16);
+    write_u64(bytes, dynamic_header + 40, 4 * 16);
+    write_u64(bytes, dynamic_header + 48, 8);
+
+    write_u64(bytes, dynamic_offset, 7);
+    write_u64(bytes, dynamic_offset + 8, 0x400000 + rela_offset);
+    write_u64(bytes, dynamic_offset + 16, 8);
+    write_u64(bytes, dynamic_offset + 24, 24);
+    write_u64(bytes, dynamic_offset + 32, 9);
+    write_u64(bytes, dynamic_offset + 40, 24);
+    write_u64(bytes, dynamic_offset + 48, 0);
+    write_u64(bytes, dynamic_offset + 56, 0);
+
+    write_u64(bytes, rela_offset, 0x400000 + target_offset);
+    write_u64(bytes, rela_offset + 8, 8);
+    write_u64(bytes, rela_offset + 16, 0x1234);
+    return bytes;
+}
+
+std::uint64_t read_u64(const std::vector<std::byte>& bytes,
+                       std::size_t offset) {
+    std::uint64_t value = 0;
+    for (std::size_t index = 0; index < 8; ++index) {
+        value |= static_cast<std::uint64_t>(
+                     std::to_integer<std::uint8_t>(bytes[offset + index]))
+                 << (index * 8);
+    }
+    return value;
+}
+
 } // namespace
 
 int main() {
@@ -98,6 +167,54 @@ int main() {
             "segment file bytes are copied into memory");
     require(loaded.image->segments[0].memory_data[4] == std::byte{0},
             "segment zero-fill memory is initialized");
+
+    {
+        const auto mapped = pcxps5::map_elf64_image(*loaded.image, 0);
+        require(mapped.image.has_value(), "ET_EXEC maps at its linked base");
+        require(mapped.image->entry_point == 0x400000,
+                "ET_EXEC entry point is preserved");
+    }
+
+    {
+        auto pie_bytes = valid_bytes;
+        write_u16(pie_bytes, 16, 3);
+        const auto pie = pcxps5::load_elf64_image(pie_bytes);
+        require(pie.image.has_value(), "ET_DYN image parses");
+        const auto mapped = pcxps5::map_elf64_image(*pie.image, 0x10000000);
+        require(mapped.image.has_value(), "ET_DYN maps at a selected base");
+        require(mapped.image->entry_point == 0x10400000,
+                "ET_DYN entry point is rebased");
+        require(mapped.image->segments[0].virtual_address == 0x10400000,
+                "ET_DYN segment address is rebased");
+    }
+
+    {
+        const auto pie_bytes = make_pie_with_relative_relocation();
+        const auto pie = pcxps5::load_elf64_image(pie_bytes);
+        require(pie.image.has_value(), "PIE with RELA table parses");
+        require(pie.image->relocations.size() == 1,
+                "RELA relocation is parsed");
+        const auto mapped = pcxps5::map_elf64_image(*pie.image, 0x10000000);
+        require(mapped.image.has_value(), "relative relocation is applied");
+        require(read_u64(mapped.image->segments[0].memory_data, 264) ==
+                    0x10001234,
+                "R_X86_64_RELATIVE uses the selected base and addend");
+    }
+
+    {
+        auto pie_bytes = make_pie_with_relative_relocation();
+        write_u64(pie_bytes, 240 + 8, 1);
+        const auto pie = pcxps5::load_elf64_image(pie_bytes);
+        require(pie.image.has_value(), "symbol relocation metadata parses");
+        const auto mapped = pcxps5::map_elf64_image(*pie.image, 0x10000000);
+        require(!mapped.image.has_value(),
+                "unsupported symbol relocations are rejected");
+    }
+
+    {
+        const auto invalid = pcxps5::map_elf64_image(*loaded.image, 0x1000);
+        require(!invalid.image.has_value(), "ET_EXEC cannot be rebased");
+    }
 
     {
         const std::vector<std::byte> truncated(12);
