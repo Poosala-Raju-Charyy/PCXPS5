@@ -1,17 +1,23 @@
 # PCXPS5
 
-An experimental C++20 project for researching a PlayStation 5 compatibility
-layer on Windows 10.
+An experimental C++20 OS and graphics translation-layer project for Windows 10.
 
 > **Status:** early scaffold only. This project does not currently load or run
-> PS5 titles. The launcher CLI and its tests are the first development
-> milestone; CPU, operating-system, graphics, and audio compatibility are not
-> implemented.
+> PS5 titles. It does not emulate guest CPU instructions: the intended design
+> is to execute compatible x86-64 code on the host CPU and translate supported
+> Orbis OS services and graphics operations. This is not yet a syscall hook,
+> executable loader, or game-compatible runtime.
+
+The current OS layer is an explicit service dispatcher with a Windows
+`SwitchToThread` mapping for the `ThreadYield` service. It does not hook
+arbitrary processes or claim to implement undocumented Orbis syscall numbers.
+The Vulkan backend initializes a Vulkan 1.3 graphics device when the SDK and
+runtime are available; it does not yet translate PS5 graphics commands.
 
 ## Build
 
-Install CMake 3.21+ and a C++20 compiler. From a Visual Studio Developer
-Command Prompt on Windows 10:
+Install CMake 3.21+, a C++20 compiler, and the Vulkan 1.3 SDK/runtime. From a
+Visual Studio Developer Command Prompt on Windows 10:
 
 ```powershell
 cmake -S . -B build -A x64
@@ -40,10 +46,13 @@ pcxps5 --launch <title-path>
 reserved for future compatibility-layer work; it does not execute the supplied
 file.
 
-## Planned areas
+Without Vulkan development files, the project still builds with a backend stub
+that reports Vulkan as unavailable.
 
-- Document supported, legally obtained title and firmware inputs.
-- Research the executable format and guest/host ABI boundary.
-- Add isolated operating-system and graphics compatibility components.
-- Add an optional launcher UI and localization after the runtime interfaces
-  stabilize.
+## Current boundaries
+
+- The launcher CLI does not load or execute supplied title files.
+- The service dispatcher uses semantic placeholders, not actual Orbis syscall
+  IDs or ABI decoding.
+- The Vulkan backend creates a host graphics device only; PS5 graphics-command
+  translation is not implemented.
