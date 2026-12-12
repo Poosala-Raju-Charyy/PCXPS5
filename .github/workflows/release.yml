@@ -20,11 +20,17 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-      - name: Configure and build
+      - name: Configure
         shell: pwsh
         run: |
           cmake -S . -B build -A x64 -DPCXPS5_BUILD_GUI=ON "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+      - name: Build
+        shell: pwsh
+        run: |
           cmake --build build --config Release --parallel
+      - name: Test
+        shell: pwsh
+        run: |
           ctest --test-dir build -C Release --output-on-failure
       - name: Package Windows launcher
         shell: pwsh

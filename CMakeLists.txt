@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(PCXPS5
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "Experimental PS5 compatibility-layer research"
     LANGUAGES CXX
 )
