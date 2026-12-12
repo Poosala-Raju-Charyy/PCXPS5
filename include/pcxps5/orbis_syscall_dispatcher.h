@@ -9,7 +9,10 @@
 namespace pcxps5 {
 
 enum class OrbisService : std::uint32_t {
-    ThreadYield
+    ThreadYield,
+    ThreadSleep,
+    GetProcessId,
+    GetThreadId
 };
 
 struct SyscallResult {

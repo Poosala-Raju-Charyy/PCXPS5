@@ -1,0 +1,84 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+      - name: Configure and build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 -DPCXPS5_BUILD_GUI=ON "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+      - name: Package Windows launcher
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item build/Release/pcxps5_gui.exe release/
+          Copy-Item build/Release/pcxps5.exe release/
+          windeployqt --release --no-translations --dir release release/pcxps5_gui.exe
+          Compress-Archive -Path release/* -DestinationPath pcxps5-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            release/pcxps5_gui.exe
+            pcxps5-windows-x64.zip
+
+  debian:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake g++ qt6-base-dev libvulkan-dev dpkg-dev
+      - name: Configure, build, and test
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPCXPS5_BUILD_GUI=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+      - name: Build Debian package
+        run: |
+          cpack --config build/CPackConfig.cmake -G DEB --verbose
+          cp ./*.deb ./pcxps5-linux-x64.dpkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-release
+          path: |
+            ./*.deb
+            ./*.dpkg
+
+  publish:
+    needs: [windows, debian]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" release-assets/* \
+            --title "PCXPS5 $RELEASE_TAG" \
+            --generate-notes

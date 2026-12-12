@@ -1,3 +1,6 @@
 /build/
 /out/
 /.vs/
+/_CPack_Packages/
+/*.deb
+/*.dpkg

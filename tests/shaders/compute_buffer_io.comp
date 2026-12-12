@@ -1,0 +1,16 @@
+#version 450
+
+layout(local_size_x = 1) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer Input {
+    uint values[];
+} source_data;
+
+layout(set = 0, binding = 1, std430) writeonly buffer Output {
+    uint values[];
+} destination_data;
+
+void main() {
+    uint index = gl_GlobalInvocationID.x;
+    destination_data.values[index] = source_data.values[index] * 2u + 1u;
+}
